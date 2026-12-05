@@ -1,0 +1,36 @@
+# Internal router: reproduces upstream's YARP "gateway" route table on one
+# plain-HTTP port. TLS is terminated by your own reverse proxy in front.
+{
+	admin off
+	auto_https off
+	persist_config off
+	servers {
+		# Only trust X-Forwarded-* from these sources (your reverse proxy).
+		# Default: private_ranges (10/8, 172.16/12, 192.168/16, 127/8, fc00::/7, ::1).
+		trusted_proxies static {$TRUSTED_PROXIES}
+		client_ip_headers X-Forwarded-For
+	}
+	log {
+		level WARN
+	}
+}
+
+:{$NOCTURNE_PORT} {
+	# Upstream gateway uses X-Forwarded "Off" + original Host: pass the
+	# proxy's headers through. Caddy keeps the original Host by default and
+	# only honours incoming X-Forwarded-Proto/Host from trusted_proxies.
+	@api path /api/auth/oidc/* /api/oauth/* /api/v4/dev-only/* /api/auth/platform-access /api/auth/platform-access/* /scalar /scalar/* /openapi/* /.well-known/* /pebble
+	handle @api {
+		reverse_proxy 127.0.0.1:5001 {
+			header_up X-Forwarded-For {http.request.client_ip}
+		}
+	}
+	handle {
+		reverse_proxy 127.0.0.1:5173 {
+			header_up X-Forwarded-For {http.request.client_ip}
+			transport http {
+				response_header_timeout 5m
+			}
+		}
+	}
+}

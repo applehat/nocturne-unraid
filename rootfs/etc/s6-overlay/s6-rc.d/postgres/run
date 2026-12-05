@@ -1,0 +1,17 @@
+#!/command/with-contenv bash
+# PostgreSQL bound to loopback only. Readiness is signalled to s6 once
+# pg_isready succeeds, so db-bootstrap (and everything after it) waits for a
+# healthy database. down-signal is SIGINT ("fast" shutdown: rolls back open
+# transactions, checkpoints, exits cleanly); the apps that use it are stopped
+# first because they depend on it.
+exec 2>&1
+BIN=/usr/lib/postgresql/${PG_MAJOR}/bin
+exec s6-notifyoncheck -d -w 1000 -n 300 -c "s6-setuidgid postgres ${BIN}/pg_isready -q -h /run/postgresql -p 5432" \
+  s6-setuidgid postgres ${BIN}/postgres -D "${PGDATA}" \
+    -c listen_addresses=127.0.0.1 \
+    -c port=5432 \
+    -c unix_socket_directories=/run/postgresql \
+    -c max_connections=130 \
+    -c logging_collector=off \
+    -c log_timezone="${TZ:-UTC}" \
+    -c timezone=UTC

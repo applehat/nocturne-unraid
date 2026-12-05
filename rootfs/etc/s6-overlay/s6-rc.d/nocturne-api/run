@@ -1,0 +1,19 @@
+#!/command/with-contenv bash
+exec 2>&1
+source /usr/local/bin/nocturne-env
+export ASPNETCORE_URLS="http://127.0.0.1:5001"
+unset ASPNETCORE_HTTP_PORTS HTTP_PORTS
+export ASPNETCORE_ENVIRONMENT=Production
+export ASPNETCORE_FORWARDEDHEADERS_ENABLED=true
+export DOTNET_gcServer=0 DOTNET_GCConserveMemory=5
+export OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY=in_memory
+export DemoService__Enabled=false
+export WEB_URL="http://127.0.0.1:5173"
+export Telemetry__PageCounts__Enabled="${PAGE_COUNTS_ENABLED:-false}"
+CS_APP="Host=127.0.0.1;Port=5432;Database=nocturne;Username=nocturne_app;Password=${POSTGRES_APP_PASSWORD}"
+CS_MIG="Host=127.0.0.1;Port=5432;Database=nocturne;Username=nocturne_migrator;Password=${POSTGRES_MIGRATOR_PASSWORD}"
+
+# Ready once /alive answers (first start runs EF migrations; allow 15 min).
+exec s6-notifyoncheck -d -w 2000 -n 450 -c "curl -fsS -o /dev/null http://127.0.0.1:5001/alive" \
+  env "ConnectionStrings__nocturne-postgres=${CS_APP}" "ConnectionStrings__nocturne-postgres-migrator=${CS_MIG}" \
+  /command/cd /app s6-setuidgid app dotnet /app/Nocturne.API.dll

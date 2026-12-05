@@ -1,0 +1,15 @@
+#!/command/with-contenv bash
+exec 2>&1
+source /usr/local/bin/nocturne-env
+export NODE_ENV=production PORT=5173 BODY_SIZE_LIMIT="${BODY_SIZE_LIMIT:-44M}"
+export NOCTURNE_API_HTTP="http://127.0.0.1:5001"
+export PUBLIC_API_URL="http://127.0.0.1:5001" NOCTURNE_API_URL="http://127.0.0.1:5001"
+export PROTOCOL_HEADER=x-forwarded-proto HOST_HEADER=x-forwarded-host
+export PUBLIC_PAGE_COUNTS_ENABLED="${PAGE_COUNTS_ENABLED:-false}"
+WEB_PW_ENC="$(node -e 'process.stdout.write(encodeURIComponent(process.argv[1]))' "${POSTGRES_WEB_PASSWORD}")"
+export NOCTURNE_POSTGRES_URI="postgresql://nocturne_web:${WEB_PW_ENC}@127.0.0.1:5432/nocturne"
+unset WEB_DB_PASSWORD
+
+exec s6-notifyoncheck -d -w 1000 -n 300 -c "curl -s -o /dev/null http://127.0.0.1:5173/" \
+  env "services__nocturne-api__http__0=http://127.0.0.1:5001" \
+  /command/cd /opt/nocturne-web/packages/app s6-setuidgid app node server.js

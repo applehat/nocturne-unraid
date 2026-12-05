@@ -1,0 +1,6 @@
+tests/
+unraid/
+*.md
+.git
+.github
+smoke-container.log

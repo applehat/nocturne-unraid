@@ -1,0 +1,4 @@
+#!/bin/sh
+# Container health: the API's own health endpoint, and the router answering.
+curl -fsS -o /dev/null --max-time 8 http://127.0.0.1:5001/alive || exit 1
+curl -sS -o /dev/null --max-time 8 "http://127.0.0.1:${NOCTURNE_PORT:-8080}/" || exit 1

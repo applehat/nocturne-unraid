@@ -1,0 +1,7 @@
+#!/command/with-contenv bash
+exec 2>&1
+export XDG_DATA_HOME=/tmp/caddy/data XDG_CONFIG_HOME=/tmp/caddy/config
+export NOCTURNE_PORT="${NOCTURNE_PORT:-8080}"
+export TRUSTED_PROXIES="${TRUSTED_PROXIES:-private_ranges}"
+mkdir -p /tmp/caddy && chown -R app:app /tmp/caddy
+exec s6-setuidgid app caddy run --config /etc/caddy/Caddyfile --adapter caddyfile

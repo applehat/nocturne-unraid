@@ -1,0 +1,40 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>Nocturne</Name>
+  <Repository>ghcr.io/applehat/nocturne-unraid:latest</Repository>
+  <Registry>https://github.com/applehat/nocturne-unraid/pkgs/container/nocturne-unraid</Registry>
+  <Network>bridge</Network>
+  <MyIP/>
+  <Shell>bash</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/applehat/nocturne-unraid/issues</Support>
+  <Project>https://github.com/nightscout/nocturne</Project>
+  <Overview>Nocturne, the modern rewrite of the Nightscout diabetes data platform, packaged as one container: PostgreSQL 17, the Nocturne API, the web app and an internal router, supervised by s6-overlay. Serves the Nightscout v1/v2/v3 APIs, so existing uploaders and apps keep working, and imports history from a Nightscout site or its MongoDB.[br][br]Requirements: a reverse proxy that terminates HTTPS in front of it (passkey sign-in needs HTTPS and a real hostname), and BASE_DOMAIN set to that hostname. All data (database and generated secrets) lives in the /config path. Back up /config/secrets.env.</Overview>
+  <Category>HomeAutomation: Tools: Network:Web</Category>
+  <WebUI>http://[IP]:[PORT:8080]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/applehat/nocturne-unraid/main/unraid/nocturne-unraid.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/applehat/nocturne-unraid/main/unraid/nocturne-unraid.png</Icon>
+  <ExtraParams>--stop-timeout=60</ExtraParams>
+  <PostArgs/>
+  <CPUset/>
+  <DonateText/>
+  <DonateLink/>
+  <Requires>A reverse proxy (NPM, SWAG, Traefik, Caddy, ...) serving BASE_DOMAIN over HTTPS and forwarding to this container's port.</Requires>
+  <Config Name="WebUI / router port" Target="8080" Default="1612" Mode="tcp" Description="Plain-HTTP port of the internal router. Point your reverse proxy at http://UNRAID-IP:this-port. Do not expose it to the internet directly." Type="Port" Display="always" Required="true" Mask="false">1612</Config>
+  <Config Name="Config / data" Target="/config" Default="/mnt/user/appdata/nocturne" Mode="rw" Description="PostgreSQL data (pgdata) and generated secrets (secrets.env). /mnt/cache/appdata/nocturne (a cache/pool path) is recommended for database performance." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/nocturne</Config>
+  <Config Name="BASE_DOMAIN" Target="BASE_DOMAIN" Default="" Mode="" Description="Public hostname Nocturne is served on through your reverse proxy, e.g. nocturne.example.com. At least two labels, not an IP. Passkeys are bound to it, so pick it before the first sign-in." Type="Variable" Display="always" Required="true" Mask="false"></Config>
+  <Config Name="TRUSTED_PROXIES" Target="TRUSTED_PROXIES" Default="private_ranges" Mode="" Description="Space-separated CIDRs whose X-Forwarded-For/Proto/Host headers are trusted (your reverse proxy). private_ranges = 10/8, 172.16/12, 192.168/16, 127/8, fc00::/7. Narrow it to your proxy's IP if you like (e.g. 192.168.1.32/32 172.17.0.1/32)." Type="Variable" Display="advanced" Required="false" Mask="false">private_ranges</Config>
+  <Config Name="ALLOWED_FRAME_ANCESTORS" Target="ALLOWED_FRAME_ANCESTORS" Default="" Mode="" Description="Space-separated origins allowed to embed the signed-in app in an iframe (e.g. a Home Assistant dashboard). Empty forbids it." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="MIGRATION_MODE" Target="MIGRATION_MODE" Default="" Mode="" Description="Optional: Api or MongoDb. Prompts the admin to import from the Nightscout source below after setup. You can also enter the source by hand under Tenant Admin instead." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="MIGRATION_NS_URL" Target="MIGRATION_NS_URL" Default="" Mode="" Description="Optional (MIGRATION_MODE=Api): URL of the existing Nightscout site, e.g. http://192.168.1.30:1338" Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="MIGRATION_NS_API_SECRET" Target="MIGRATION_NS_API_SECRET" Default="" Mode="" Description="Optional (MIGRATION_MODE=Api): API_SECRET of the existing Nightscout site." Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
+  <Config Name="MIGRATION_MONGO_CONNECTION_STRING" Target="MIGRATION_MONGO_CONNECTION_STRING" Default="" Mode="" Description="Optional (MIGRATION_MODE=MongoDb): Mongo connection string, e.g. mongodb://192.168.1.30:27017/nightscout" Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
+  <Config Name="MIGRATION_MONGO_DATABASE_NAME" Target="MIGRATION_MONGO_DATABASE_NAME" Default="" Mode="" Description="Optional (MIGRATION_MODE=MongoDb): Mongo database name." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="INSTANCE_KEY (override)" Target="INSTANCE_KEY" Default="" Mode="" Description="Leave empty: generated on first run and stored in /config/secrets.env. Set only to supply your own (min 32 characters). Changing it later makes stored connector secrets unreadable." Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
+  <Config Name="POSTGRES_APP_PASSWORD (override)" Target="POSTGRES_APP_PASSWORD" Default="" Mode="" Description="Leave empty (generated). If set, it is applied to the database role on every start. Avoid ; and quotes." Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
+  <Config Name="POSTGRES_MIGRATOR_PASSWORD (override)" Target="POSTGRES_MIGRATOR_PASSWORD" Default="" Mode="" Description="Leave empty (generated). If set, it is applied to the database role on every start. Avoid ; and quotes." Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
+  <Config Name="POSTGRES_WEB_PASSWORD (override)" Target="POSTGRES_WEB_PASSWORD" Default="" Mode="" Description="Leave empty (generated). If set, it is applied to the database role on every start." Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
+  <Config Name="POSTGRES_PASSWORD (override)" Target="POSTGRES_PASSWORD" Default="" Mode="" Description="Leave empty (generated). Superuser password inside the container; Postgres only listens on the container's loopback." Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
+  <Config Name="OTEL_EXPORTER_OTLP_ENDPOINT" Target="OTEL_EXPORTER_OTLP_ENDPOINT" Default="" Mode="" Description="Optional OpenTelemetry collector, e.g. http://otel-collector:4317. Empty = logs to the container console." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="RESEND_API_KEY" Target="RESEND_API_KEY" Default="" Mode="" Description="Optional: Resend API key for email (alerts, invites). See upstream docs for RESEND_FROM_ADDRESS etc., which can be added as extra variables." Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
+</Container>

@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Sourced by the service run scripts. Loads the secrets generated on first run
+# from /config/secrets.env; any of them set (non-empty) in the container
+# environment wins over the stored value.
+SECRETS_FILE=/config/secrets.env
+_nocturne_keys=(INSTANCE_KEY POSTGRES_PASSWORD POSTGRES_MIGRATOR_PASSWORD POSTGRES_APP_PASSWORD POSTGRES_WEB_PASSWORD)
+declare -A _nocturne_override=()
+for _k in "${_nocturne_keys[@]}"; do
+  [ -n "${!_k:-}" ] && _nocturne_override[$_k]="${!_k}"
+done
+if [ -r "$SECRETS_FILE" ]; then
+  set -a; source "$SECRETS_FILE"; set +a
+fi
+for _k in "${!_nocturne_override[@]}"; do
+  export "$_k=${_nocturne_override[$_k]}"
+done
+unset _k _nocturne_keys _nocturne_override
+if [ -n "${BASE_DOMAIN:-}" ]; then export BASE_DOMAIN_SET=1; else export BASE_DOMAIN=nocturne.localhost; fi
+export INSTANCE_KEY POSTGRES_PASSWORD POSTGRES_MIGRATOR_PASSWORD POSTGRES_APP_PASSWORD POSTGRES_WEB_PASSWORD

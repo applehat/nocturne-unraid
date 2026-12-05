@@ -1,0 +1,67 @@
+#!/command/with-contenv bash
+# Runs after PostgreSQL is ready, on every start. Equivalent to upstream's
+# docs/postgres/bootstrap-roles.sql (idempotent): creates/updates the three
+# non-privileged roles with NOSUPERUSER NOBYPASSRLS so Row Level Security is
+# always enforced for the app, and re-applies the passwords so that
+# overriding one in the container environment takes effect.
+set -euo pipefail
+source /usr/local/bin/nocturne-env
+PSQL=(s6-setuidgid postgres /usr/lib/postgresql/${PG_MAJOR}/bin/psql -h /run/postgresql -U postgres -X -q -v ON_ERROR_STOP=1)
+
+if [ "$("${PSQL[@]}" -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='nocturne'")" != "1" ]; then
+  echo "[db-bootstrap] creating database nocturne"
+  "${PSQL[@]}" -d postgres -c "CREATE DATABASE nocturne ENCODING 'UTF8'"
+fi
+
+"${PSQL[@]}" -d nocturne \
+  -v su_pw="$POSTGRES_PASSWORD" -v mig_pw="$POSTGRES_MIGRATOR_PASSWORD" \
+  -v app_pw="$POSTGRES_APP_PASSWORD" -v web_pw="$POSTGRES_WEB_PASSWORD" <<'SQL'
+SELECT set_config('nocturne.su_pw',  :'su_pw',  false),
+       set_config('nocturne.mig_pw', :'mig_pw', false),
+       set_config('nocturne.app_pw', :'app_pw', false),
+       set_config('nocturne.web_pw', :'web_pw', false) \gset ignored_
+DO $$
+DECLARE
+  r record;
+  current_db text := current_database();
+BEGIN
+  EXECUTE format('ALTER ROLE postgres PASSWORD %L', current_setting('nocturne.su_pw'));
+  FOR r IN SELECT * FROM (VALUES
+      ('nocturne_migrator', current_setting('nocturne.mig_pw')),
+      ('nocturne_app',      current_setting('nocturne.app_pw')),
+      ('nocturne_web',      current_setting('nocturne.web_pw'))) AS t(name, pw)
+  LOOP
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r.name) THEN
+      EXECUTE format('CREATE ROLE %I LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD %L', r.name, r.pw);
+    ELSE
+      EXECUTE format('ALTER ROLE %I LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD %L', r.name, r.pw);
+    END IF;
+  END LOOP;
+
+  EXECUTE format('ALTER DATABASE %I OWNER TO nocturne_migrator', current_db);
+  EXECUTE 'ALTER SCHEMA public OWNER TO nocturne_migrator';
+  EXECUTE format('GRANT CONNECT ON DATABASE %I TO nocturne_app', current_db);
+  EXECUTE 'GRANT USAGE ON SCHEMA public TO nocturne_app';
+  EXECUTE format('GRANT CONNECT ON DATABASE %I TO nocturne_web', current_db);
+  EXECUTE 'GRANT USAGE, CREATE ON SCHEMA public TO nocturne_web';
+  EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE nocturne_migrator IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO nocturne_app';
+  EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE nocturne_migrator IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO nocturne_app';
+  -- Only tables the migrator owns (never nocturne_web's chat_state_* tables).
+  FOR r IN SELECT schemaname, tablename FROM pg_tables WHERE schemaname = 'public' AND tableowner = 'nocturne_migrator' LOOP
+    EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I.%I TO nocturne_app', r.schemaname, r.tablename);
+  END LOOP;
+  FOR r IN SELECT sequence_schema, sequence_name FROM information_schema.sequences WHERE sequence_schema = 'public' LOOP
+    EXECUTE format('GRANT USAGE, SELECT ON SEQUENCE %I.%I TO nocturne_app', r.sequence_schema, r.sequence_name);
+  END LOOP;
+END
+$$;
+-- Defence in depth: refuse to continue if the runtime role could bypass RLS.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname IN ('nocturne_app','nocturne_web','nocturne_migrator') AND (rolsuper OR rolbypassrls)) THEN
+    RAISE EXCEPTION 'a nocturne role can bypass row level security';
+  END IF;
+END
+$$;
+SQL
+echo "[db-bootstrap] roles nocturne_migrator, nocturne_app, nocturne_web are in place (NOSUPERUSER NOBYPASSRLS)"
